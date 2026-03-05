@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- iOS Full Screen & Viewport Settings -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>StringSense</title>
+
+    <!-- iOS PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Guitar Trainer">
+
+    <style>
+        :root {
+            --bg-color: #121214;
+            --panel-bg: #1e1e24;
+            --accent: #00e676;
+            --accent-dim: #00e67640;
+            --danger: #ff5252;
+            --text-main: #e0e0e0;
+            --text-dim: #a0a0a0;
+            --string-color: #555;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            /* iOS Safe Area Support */
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        }
+
+        /* HEADER */
+        header {
+            padding: 0.8rem 1rem;
+            background: var(--panel-bg);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #333;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        h1 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            color: var(--accent);
+        }
+
+        .mode-toggle {
+            display: flex;
+            gap: 5px;
+        }
+
+        button {
+            background: #333;
+            color: white;
+            border: 1px solid #444;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+
+        button.active {
+            background: var(--accent);
+            color: #000;
+            border-color: var(--accent);
+            font-weight: bold;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* MAIN AREA */
+        main {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        /* CANVAS */
+        #gameCanvas {
+            background: radial-gradient(circle at center, #1a1a20 0%, #000 100%);
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* SONG CONTROLS OVERLAY */
+        .controls-overlay {
+            position: absolute;
+            bottom: 160px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 30;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 30px;
+            backdrop-filter: blur(5px);
+            width: 90%;
+            justify-content: center;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .file-input-wrapper input[type=file] {
+            font-size: 100px;
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        /* CAMERA CONTAINER */
+        #cameraContainer {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 140px;
+            height: 105px;
+            background: #000;
+            border: 2px solid var(--accent);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            z-index: 20;
+            flex-shrink: 0;
+        }
+
+        #webcam {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .mirrored { transform: scaleX(-1); }
+
+        .cam-label {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            font-size: 0.6rem;
+            background: rgba(0,0,0,0.6);
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: white;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            z-index: 25;
+        }
+        
+        /* Toggle Switch */
+        .switch { position: relative; display: inline-block; width: 24px; height: 14px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 14px; }
+        .slider:before { position: absolute; content: ""; height: 10px; width: 10px; left: 2px; bottom: 2px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(10px); }
+
+        /* TUNER UI */
+        #tunerDisplay {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(30, 30, 36, 0.9);
+            padding: 15px 25px;
+            border-radius: 12px;
+            border: 1px solid #444;
+            text-align: center;
+            backdrop-filter: blur(5px);
+            width: 200px;
+            z-index: 15;
+        }
+
+        .note-name { font-size: 2.5rem; font-weight: 800; color: var(--text-main); }
+        .frequency { font-size: 0.8rem; color: var(--text-dim); margin-top: 5px; }
+        .tuner-meter { width: 100%; height: 6px; background: #333; border-radius: 3px; margin-top: 10px; position: relative; }
+        .tuner-needle { position: absolute; top: -3px; left: 50%; width: 4px; height: 12px; background: white; border-radius: 2px; transform: translateX(-50%); transition: left 0.1s ease-out; }
+        .center-line { position: absolute; top: 0; left: 50%; width: 2px; height: 100%; background: var(--accent); transform: translateX(-50%); }
+
+        /* STATUS & LOADING */
+        #statusText {
+            font-size: 1.5rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.5s;
+            text-align: center;
+            padding: 0 20px;
+            position: absolute;
+            top: 120px;
+            width: 100%;
+            z-index: 5;
+        }
+
+        #startOverlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.92);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; pointer-events: auto; padding: 20px; text-align: center;
+        }
+
+        .start-btn {
+            background: var(--accent); color: #000; font-size: 1.2rem;
+            padding: 15px 40px; border: none; border-radius: 30px; margin-top: 20px;
+            box-shadow: 0 0 20px var(--accent-dim);
+            font-weight: bold;
+        }
+
+        .info-text { max-width: 350px; margin-top: 20px; color: var(--text-dim); font-size: 0.9rem; line-height: 1.5; }
+        .hidden { display: none !important; }
+        .color-ok { color: var(--accent) !important; }
+        .color-bad { color: var(--danger) !important; }
+        
+        /* Scanning Progress */
+        #scanProgress {
+            width: 80%; height: 8px; background: #333; border-radius: 5px; margin-top: 15px; overflow: hidden; display: none;
+        }
+        #scanBar { height: 100%; width: 0%; background: var(--accent); transition: width 0.1s; }
+        #scanText { margin-top: 10px; font-size: 0.9rem; color: var(--accent); display: none; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>StringSense</h1>
+        <div class="mode-toggle">
+            <button id="btnTuner" onclick="app.setMode('tuner')">Tuner</button>
+            <button id="btnTrainer" onclick="app.setMode('trainer')">Trainer</button>
+            <button id="btnSong" onclick="app.setMode('song')">Song</button>
+        </div>
+    </header>
+
+    <main>
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Song Mode Controls -->
+        <div id="songControls" class="controls-overlay hidden">
+            <div class="file-input-wrapper">
+                <button>📂 Upload Audio</button>
+                <input type="file" id="audioUpload" accept="audio/*">
+            </div>
+            <button id="btnPlaySong" disabled onclick="app.playSong()">▶ Play</button>
+            <button id="btnStopSong" onclick="app.stopSong()">⏹ Stop</button>
+        </div>
+
+        <!-- Scanning UI -->
+        <div style="position:absolute; bottom: 200px; width:100%; display:flex; flex-direction:column; align-items:center;">
+            <div id="scanProgress">
+                <div id="scanBar"></div>
+            </div>
+            <div id="scanText">Scanning Audio...</div>
+        </div>
+
+        <!-- Tuner UI -->
+        <div id="tunerDisplay">
+            <div class="note-name" id="tunerNote">--</div>
+            <div class="tuner-meter">
+                <div class="center-line"></div>
+                <div class="tuner-needle" id="tunerNeedle"></div>
+            </div>
+            <div class="frequency" id="tunerFreq">0 Hz</div>
+        </div>
+
+        <!-- Status Text -->
+        <div id="statusText">Play the Low E String</div>
+
+        <!-- Camera -->
+        <div id="cameraContainer">
+            <div class="cam-label">
+                <span>Mirror</span>
+                <label class="switch">
+                    <input type="checkbox" id="mirrorToggle" checked>
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <video id="webcam" class="mirrored" autoplay playsinline muted></video>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="startOverlay">
+            <h1 style="font-size: 2rem; margin-bottom: 10px; color:white;">Ready to Play?</h1>
+            <p style="color:#aaa;">Microphone for detection. Camera for posture.<br>Upload audio to learn songs.</p>
+            <button class="start-btn" onclick="app.init()">Start App</button>
+            <div class="info-text">
+                <strong>iOS Tip:</strong> Tap "Share" > "Add to Home Screen" to run in Full Screen mode.
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * GUITAR DATA
+         */
+        const STRINGS = [
+            { name: 'E', freq: 82.41 }, { name: 'A', freq: 110.00 },
+            { name: 'D', freq: 146.83 }, { name: 'G', freq: 196.00 },
+            { name: 'B', freq: 246.94 }, { name: 'e', freq: 329.63 }
+        ];
+
+        class AudioEngine {
+            constructor() {
+                this.audioCtx = null;
+                this.analyser = null;
+                this.micStream = null;
+                this.bufferLength = 0;
+                this.dataArray = null;
+                this.isListening = false;
+                
+                // Song Mode Variables
+                this.audioBuffer = null;
+                this.sourceNode = null;
+                this.songStartTime = 0;
+                this.isPlayingSong = false;
+                this.songData = []; 
+            }
+
+            async init() {
+                try {
+                    this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    this.micStream = this.audioCtx.createMediaStreamSource(stream);
+                    this.analyser = this.audioCtx.createAnalyser();
+                    this.analyser.fftSize = 2048;
+                    this.micStream.connect(this.analyser);
+
+                    this.bufferLength = this.analyser.frequencyBinCount;
+                    this.dataArray = new Float32Array(this.bufferLength);
+                    this.isListening = true;
+                    return true;
+                } catch (err) {
+                    console.error("Audio Init Error:", err);
+                    alert("Microphone access denied.");
+                    return false;
+                }
+            }
+
+            // Get live mic pitch
+            getPitch() {
+                if (!this.isListening) return null;
+                this.analyser.getFloatTimeDomainData(this.dataArray);
+                return this.autoCorrelate(this.dataArray, this.audioCtx.sampleRate);
+            }
+
+            // Analyze a buffer (for file upload)
+            async analyzeFile(file) {
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    this.audioBuffer = await this.audioCtx.decodeAudioData(arrayBuffer);
+                    
+                    // Scan the buffer
+                    this.songData = [];
+                    const rawData = this.audioBuffer.getChannelData(0); 
+                    const sampleRate = this.audioBuffer.sampleRate;
+                    
+                    // Chunk size: ~0.1 seconds
+                    const chunkSize = Math.floor(sampleRate * 0.1); 
+                    
+                    document.getElementById('scanProgress').style.display = 'block';
+                    document.getElementById('scanText').style.display = 'block';
+
+                    for (let i = 0; i < rawData.length; i += chunkSize) {
+                        // Update progress
+                        const percent = Math.min(100, Math.floor((i / rawData.length) * 100));
+                        document.getElementById('scanBar').style.width = percent + '%';
+
+                        // Extract chunk
+                        const chunk = rawData.slice(i, i + chunkSize);
+                        const pitch = this.autoCorrelate(chunk, sampleRate);
+
+                        if (pitch) {
+                            const stringObj = this.findClosestString(pitch);
+                            if (stringObj) {
+                                const time = i / sampleRate;
+                                this.songData.push({ time: time, stringIndex: stringObj.index });
+                            }
+                        }
+                    }
+                    
+                    document.getElementById('scanProgress').style.display = 'none';
+                    document.getElementById('scanText').style.display = 'none';
+                    return this.songData.length;
+                } catch (e) {
+                    console.error(e);
+                    alert("Error decoding audio file. Try a different file.");
+                    document.getElementById('scanProgress').style.display = 'none';
+                    document.getElementById('scanText').style.display = 'none';
+                    return 0;
+                }
+            }
+
+            playSong() {
+                if (!this.audioBuffer) return;
+                this.sourceNode = this.audioCtx.createBufferSource();
+                this.sourceNode.buffer = this.audioBuffer;
+                this.sourceNode.connect(this.audioCtx.destination);
+                this.sourceNode.start(0);
+                this.songStartTime = this.audioCtx.currentTime;
+                this.isPlayingSong = true;
+                
+                this.sourceNode.onended = () => {
+                    this.isPlayingSong = false;
+                    app.stopSongUI();
+                };
+            }
+
+            stopSong() {
+                if (this.sourceNode) {
+                    try { this.sourceNode.stop(); } catch(e){}
+                }
+                this.isPlayingSong = false;
+                app.stopSongUI();
+            }
+
+            getSongTime() {
+                if (!this.isPlayingSong) return 0;
+                return this.audioCtx.currentTime - this.songStartTime;
+            }
+
+            // The Core Algorithm (Autocorrelation)
+            autoCorrelate(buf, sampleRate) {
+                // RMS check
+                let size = buf.length;
+                let rms = 0;
+                for (let i = 0; i < size; i++) {
+                    let val = buf[i];
+                    rms += val * val;
+                }
+                rms = Math.sqrt(rms / size);
+                if (rms < 0.01) return null; 
+
+                // Autocorrelation
+                let r1 = 0, r2 = size - 1, thres = 0.2;
+                for (let i = 0; i < size / 2; i++) {
+                    if (Math.abs(buf[i]) < thres) { r1 = i; break; }
+                }
+                for (let i = 1; i < size / 2; i++) {
+                    if (Math.abs(buf[size - i]) < thres) { r2 = size - i; break; }
+                }
+
+                buf = buf.slice(r1, r2);
+                size = buf.length;
+
+                const c = new Array(size).fill(0);
+                for (let i = 0; i < size; i++) {
+                    for (let j = 0; j < size - i; j++) {
+                        c[i] = c[i] + buf[j] * buf[j + i];
+                    }
+                }
+
+                let d = 0; while (c[d] > c[d + 1]) d++;
+                let maxval = -1, maxpos = -1;
+                for (let i = d; i < size; i++) {
+                    if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+                }
+                let T0 = maxpos;
+
+                const x1 = c[T0 - 1], x2 = c[T0], x3 = c[T0 + 1];
+                const a = (x1 + x3 - 2 * x2) / 2;
+                const b = (x3 - x1) / 2;
+                if (a) T0 = T0 - b / (2 * a);
+
+                return sampleRate / T0;
+            }
+
+            findClosestString(freq) {
+                if (!freq) return null;
+                let minDiff = Infinity, closest = null;
+                STRINGS.forEach((s, i) => {
+                    const diff = Math.abs(freq - s.freq);
+                    if (diff < minDiff) { minDiff = diff; closest = { ...s, index: i }; }
+                });
+                if (minDiff > closest.freq * 0.15) return null; 
+                return closest;
+            }
+        }
+
+        class CameraHandler {
+            constructor() {
+                this.video = document.getElementById('webcam');
+                this.mirrorToggle = document.getElementById('mirrorToggle');
+                this.mirrorToggle.addEventListener('change', (e) => {
+                    this.video.classList.toggle('mirrored', e.target.checked);
+                });
+            }
+
+            async init() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+                    this.video.srcObject = stream;
+                } catch (err) {
+                    document.getElementById('cameraContainer').style.display = 'none';
+                }
+            }
+        }
+
+        class Visualizer {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                this.notes = [];
+            }
+
+            resize() {
+                this.canvas.width = this.canvas.parentElement.clientWidth;
+                this.canvas.height = this.canvas.parentElement.clientHeight;
+                this.width = this.canvas.width;
+                this.height = this.canvas.height;
+            }
+
+            drawStrings(highlightIndex = -1) {
+                const ctx = this.ctx;
+                const stringSpacing = this.height / 7;
+                const margin = stringSpacing;
+
+                ctx.clearRect(0, 0, this.width, this.height);
+
+                STRINGS.forEach((s, i) => {
+                    const y = margin + (i * stringSpacing);
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(this.width, y);
+                    ctx.lineWidth = 6 - (i * 0.8); 
+                    if (i === highlightIndex) {
+                        ctx.strokeStyle = '#00e676';
+                        ctx.shadowBlur = 15; ctx.shadowColor = '#00e676';
+                    } else {
+                        ctx.strokeStyle = '#555'; ctx.shadowBlur = 0;
+                    }
+                    ctx.stroke();
+                    ctx.fillStyle = '#666'; ctx.font = '12px sans-serif'; ctx.fillText(s.name, 10, y - 10);
+                });
+
+                // Frets
+                const fretWidth = this.width / 5;
+                ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.shadowBlur = 0;
+                for(let i=1; i<5; i++) {
+                    ctx.beginPath(); ctx.moveTo(i * fretWidth, 0); ctx.lineTo(i * fretWidth, this.height); ctx.stroke();
+                }
+            }
+
+            spawnNote(stringIndex, isTrainer = true) {
+                this.notes.push({
+                    stringIdx: stringIndex,
+                    x: this.width,
+                    y: 0, 
+                    hit: false,
+                    type: isTrainer ? 'trainer' : 'song'
+                });
+            }
+
+            drawAndAnimateNotes() {
+                const ctx = this.ctx;
+                const stringSpacing = this.height / 7;
+                const margin = stringSpacing;
+                const speed = 5;
+
+                for (let i = this.notes.length - 1; i >= 0; i--) {
+                    let note = this.notes[i];
+                    note.y = margin + (note.stringIdx * stringSpacing);
+                    note.x -= speed;
+
+                    ctx.beginPath();
+                    ctx.arc(note.x, note.y, 15, 0, Math.PI * 2);
+                    ctx.fillStyle = note.hit ? '#00e676' : '#ff5252';
+                    ctx.fill();
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+                    if (note.x < -50) this.notes.splice(i, 1);
+                }
+            }
+            
+            processSongTimeline(songData, currentTime, pixelsPerSecond) {
+                const ctx = this.ctx;
+                const stringSpacing = this.height / 7;
+                const margin = stringSpacing;
+
+                songData.forEach(note => {
+                    const timeDiff = note.time - currentTime;
+                    
+                    if (timeDiff > -1 && timeDiff < 5) {
+                        const x = (timeDiff * pixelsPerSecond) + (this.width * 0.8); 
+                        const y = margin + (note.stringIndex * stringSpacing);
+
+                        if (x > -50 && x < this.width + 50) {
+                            ctx.beginPath();
+                            ctx.arc(x, y, 12, 0, Math.PI * 2);
+                            ctx.fillStyle = '#00e676'; 
+                            ctx.fill();
+                            ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+                        }
+                    }
+                });
+            }
+
+            clearNotes() { this.notes = []; }
+        }
+
+        class App {
+            constructor() {
+                this.mode = 'tuner';
+                this.audio = new AudioEngine();
+                this.camera = new CameraHandler();
+                this.canvas = new Visualizer(document.getElementById('gameCanvas'));
+                
+                this.ui = {
+                    tunerDisplay: document.getElementById('tunerDisplay'),
+                    tunerNote: document.getElementById('tunerNote'),
+                    tunerFreq: document.getElementById('tunerFreq'),
+                    tunerNeedle: document.getElementById('tunerNeedle'),
+                    statusText: document.getElementById('statusText'),
+                    btnTuner: document.getElementById('btnTuner'),
+                    btnTrainer: document.getElementById('btnTrainer'),
+                    btnSong: document.getElementById('btnSong'),
+                    songControls: document.getElementById('songControls'),
+                    btnPlaySong: document.getElementById('btnPlaySong')
+                };
+
+                this.trainerState = { currentString: 0, waitingForInput: true };
+                
+                document.getElementById('audioUpload').addEventListener('change', (e) => this.handleFileUpload(e));
+            }
+
+            async init() {
+                document.getElementById('startOverlay').classList.add('hidden');
+                const audioReady = await this.audio.init();
+                if (!audioReady) return;
+                this.camera.init();
+                this.loop();
+                this.updateTrainerPrompt();
+            }
+
+            setMode(newMode) {
+                this.mode = newMode;
+                this.audio.stopSong(); 
+                this.canvas.clearNotes();
+
+                ['btnTuner', 'btnTrainer', 'btnSong'].forEach(id => document.getElementById(id).classList.remove('active'));
+                document.getElementById(`btn${newMode.charAt(0).toUpperCase() + newMode.slice(1)}`).classList.add('active');
+
+                this.ui.tunerDisplay.classList.toggle('hidden', newMode !== 'tuner');
+                this.ui.statusText.style.opacity = (newMode === 'song') ? '0' : '1';
+                this.ui.songControls.classList.toggle('hidden', newMode !== 'song');
+
+                if (newMode === 'trainer') this.updateTrainerPrompt();
+            }
+
+            async handleFileUpload(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                this.ui.btnPlaySong.innerText = "Scanning...";
+                this.ui.btnPlaySong.disabled = true;
+
+                const noteCount = await this.audio.analyzeFile(file);
+                
+                if (noteCount > 0) {
+                    alert(`Scanning Complete! Found ${noteCount} notes.`);
+                    this.ui.btnPlaySong.innerText = "▶ Play";
+                    this.ui.btnPlaySong.disabled = false;
+                } else {
+                    this.ui.btnPlaySong.innerText = "▶ Play";
+                    this.ui.btnPlaySong.disabled = true;
+                }
+            }
+
+            playSong() {
+                this.audio.playSong();
+                this.ui.btnPlaySong.disabled = true;
+            }
+            
+            stopSongUI() {
+                this.ui.btnPlaySong.disabled = false;
+            }
+
+            updateTunerUI(freq, stringData) {
+                if (!freq) {
+                    this.ui.tunerNote.innerText = "--"; this.ui.tunerNote.style.color = "#555";
+                    this.ui.tunerNeedle.style.left = "50%"; this.ui.tunerNeedle.style.backgroundColor = "#555";
+                    return;
+                }
+                this.ui.tunerFreq.innerText = Math.round(freq) + " Hz";
+                if (stringData) {
+                    this.ui.tunerNote.innerText = stringData.name;
+                    const ratio = freq / stringData.freq;
+                    const cents = Math.floor(1200 * Math.log2(ratio));
+                    let percentage = 50 + cents; 
+                    percentage = Math.max(0, Math.min(100, percentage));
+                    this.ui.tunerNeedle.style.left = percentage + "%";
+                    this.ui.tunerNote.style.color = Math.abs(cents) < 5 ? "var(--accent)" : "var(--danger)";
+                    this.ui.tunerNeedle.style.backgroundColor = Math.abs(cents) < 5 ? "var(--accent)" : "var(--danger)";
+                }
+            }
+
+            updateTrainerPrompt() {
+                const s = STRINGS[this.trainerState.currentString];
+                this.ui.statusText.innerHTML = `Play the <span style="color:#00e676">${s.name}</span> String`;
+                this.ui.statusText.style.opacity = '1';
+                this.canvas.spawnNote(this.trainerState.currentString, true);
+            }
+
+            handleTrainerLogic(detectedStringIndex) {
+                if (detectedStringIndex === null) return;
+                if (detectedStringIndex === this.trainerState.currentString) {
+                    this.ui.statusText.innerHTML = `<span style="color:#00e676">Good!</span>`;
+                    this.canvas.notes.forEach(n => { if(n.stringIdx === detectedStringIndex) n.hit = true; });
+                    setTimeout(() => {
+                        this.trainerState.currentString = (this.trainerState.currentString + 1) % STRINGS.length;
+                        this.updateTrainerPrompt();
+                    }, 800);
+                }
+            }
+
+            loop() {
+                requestAnimationFrame(() => this.loop());
+
+                const freq = this.audio.getPitch();
+                const stringData = freq ? this.audio.findClosestString(freq) : null;
+
+                if (this.mode === 'tuner') {
+                    this.updateTunerUI(freq, stringData);
+                    this.canvas.drawStrings(stringData ? stringData.index : -1);
+                } 
+                else if (this.mode === 'trainer') {
+                    this.canvas.drawStrings(this.trainerState.currentString);
+                    this.canvas.drawAndAnimateNotes();
+                    if (freq && stringData && this.trainerState.waitingForInput) {
+                        this.handleTrainerLogic(stringData.index);
+                        this.trainerState.waitingForInput = false;
+                        setTimeout(() => { this.trainerState.waitingForInput = true; }, 500); 
+                    }
+                }
+                else if (this.mode === 'song') {
+                    this.canvas.drawStrings(-1);
+                    
+                    if (this.audio.isPlayingSong) {
+                        const currentTime = this.audio.getSongTime();
+                        // Speed: 150 pixels per second of audio
+                        this.canvas.processSongTimeline(this.audio.songData, currentTime, 150);
+                        
+                        // Helper: Show current mic pitch
+                        if (freq && stringData) {
+                            const stringSpacing = this.canvas.height / 7;
+                            const y = stringSpacing + (stringData.index * stringSpacing);
+                            this.canvas.ctx.fillStyle = 'white';
+                            this.canvas.ctx.beginPath();
+                            this.canvas.ctx.arc(50, y, 5, 0, Math.PI*2);
+                            this.canvas.ctx.fill();
+                        }
+                    }
+                }
+            }
+        }
+
+        const app = new App();
+    </script>
+</body>
+</html>
